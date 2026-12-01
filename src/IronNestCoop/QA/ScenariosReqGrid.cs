@@ -57,7 +57,13 @@ namespace IronNestCoop.QA
             foreach (var x in bot.Wait(3)) yield return x;
             bot.Signal("deck", DeckLine());
             var slot = Console?.RequisitionSlot;
-            foreach (var x in bot.Until(() => bot.HasSignal("g1"), 120, "guest inserted the card and turned the wheels")) yield return x;
+            foreach (var x in bot.Until(() => bot.HasSignal("g0"), 120, "guest inserted the card and turned a wheel fast")) yield return x;
+            foreach (var x in bot.Until(() => slot?.CurrentCardConsole != null, 10, null, soft: true)) yield return x;
+            foreach (var x in bot.Wait(2)) yield return x;
+            bot.Note("host after the guest's fast turn: " + GridState(slot));
+            bot.Check(DisplayMatchesWheels(slot, out var hwhy), "the host's display matches its own wheels: " + hwhy);
+            bot.Signal("h0", GridShown(slot));
+            foreach (var x in bot.Until(() => bot.HasSignal("g1"), 120, "guest turned the wheels")) yield return x;
             foreach (var x in bot.Until(() => slot?.CurrentCardConsole != null, 10, null, soft: true)) yield return x;
             foreach (var x in bot.Wait(2)) yield return x;
             bot.Note("host after the guest turned: " + GridState(slot));
@@ -121,6 +127,29 @@ namespace IronNestCoop.QA
             foreach (var x in bot.Wait(2)) yield return x;
             foreach (var b in binders)
                 bot.Note($"binder {b.name}: min interval {b.minUpdateIntervalSeconds}, only on index change {b.onlySendOnIndexChange}, rounding {b.indexRounding}, symbols '{b.orderedSymbols}', dial mode {b.dial?.dialMode}");
+            // phase 0 (diagnosis): does a wheel keep moving after release (detents), and can the display miss the last step?
+            foreach (var b in binders)
+                if (b?.dial != null) bot.Note($"wheel {b.name}: detents {b.dial.useDetents} step {b.dial.detentStepSize} smooth {b.dial.detentSmoothTime}, output {b.dial.minOutputValue}..{b.dial.maxOutputValue}, binder range {b.outputRangeMin}..{b.outputRangeMax}");
+            var w0 = binders.FirstOrDefault(b => b?.dial != null);
+            if (w0 != null)
+            {
+                var dd = w0.dial;
+                dd.BeginDialDrag();
+                for (int i = 1; i <= 6; i++) { dd.SetDialValue(1f + 5.3f * i / 6f); yield return null; }
+                foreach (var x in bot.Wait(0.1)) yield return x;
+                // a fast hand at a high frame rate: two symbol changes within the binder's minimum interval (20 ms), then the hand stops
+                dd.SetDialValue(5.3f); dd.SetDialValue(4.4f);
+                dd.EndDialDrag();
+                float atRelease = dd.AccumulatedValue;
+                foreach (var x in bot.Wait(1.5)) yield return x;
+                bot.Note($"settle: value at release {atRelease:F3}, 1.5 s later {dd.AccumulatedValue:F3}; binder index {w0._lastIndex}, index for the value {w0.MapDialValueToSymbolIndex(dd.AccumulatedValue)}");
+            }
+            foreach (var x in bot.Wait(1)) yield return x;
+            bot.Check(DisplayMatchesWheels(slot, out var why0), "after a fast turn the guest's display matches its own wheels: " + why0);
+            bot.Signal("g0", GridShown(slot));
+            foreach (var x in bot.Until(() => bot.HasSignal("h0"), 30, "host reported after the fast turn")) yield return x;
+            bot.Check(bot.SignalValue("h0") == GridShown(slot), $"after a fast turn both show the same square (guest {GridShown(slot)} | host {bot.SignalValue("h0")})");
+
             // phase 1: the guest turns both wheels like a quick hand
             float d = 6.4f;
             foreach (var b in binders)
@@ -145,6 +174,23 @@ namespace IronNestCoop.QA
             bot.Note("guest's fresh panel later: " + GridState(slot));
             bot.Check(GridShown(slot) == bot.SignalValue("h2"), $"a fresh grid panel on the guest shows the host's square (guest {GridShown(slot)} | host {bot.SignalValue("h2")})");
             bot.Signal("guestdone");
+        }
+
+        /// <summary>Each wheel's display shows the symbol for that wheel's own value.</summary>
+        static bool DisplayMatchesWheels(RequisitionSlot slot, out string why)
+        {
+            why = "";
+            var cc = slot?.CurrentCardConsole;
+            if (cc == null) { why = "no panel"; return false; }
+            bool ok = true;
+            foreach (var b in cc.GetComponentsInChildren<DialToSplitFlipDisplayBinder>(true))
+            {
+                if (b?.dial == null) continue;
+                int want = b.MapDialValueToSymbolIndex(b.dial.AccumulatedValue);
+                why += $"[{b.dial.AccumulatedValue:F2} wants {want}, shows {b._lastIndex}] ";
+                if (want != b._lastIndex) ok = false;
+            }
+            return ok;
         }
 
         /// <summary>Each grid wheel: dial value, the symbol the binder picked, the flap display, then the card's variables.</summary>

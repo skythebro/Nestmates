@@ -428,7 +428,7 @@ namespace IronNestCoop.Sync
                 Coop.Session.Send((ushort)Msg.ControlValue, w, Delivery.Reliable, c.FromSlot);
                 return;
             }
-            if (final && e.Volume) CoopLog.Debug($"[controls] got {id} = {v:F3} from slot {c.FromSlot}{(final ? " (final)" : "")}: local drag {LocalDrag(e)}, synced {Synced(e)}, now {ValueOf(e):F3}");
+            if (final && (e.Volume || id.Contains("ConsoleControl_"))) CoopLog.Debug($"[controls] got {id} = {v:F3} from slot {c.FromSlot}{(final ? " (final)" : "")}: local drag {LocalDrag(e)}, synced {Synced(e)}, now {ValueOf(e):F3}");
             if (!Alive(e) || LocalDrag(e) || !Synced(e)) return;         // never fight the local player's hand
             if (Coop.IsHost && BrokenConsoles.IsBroken(e.Kind == Kind.Slider ? (Component)e.Slider : e.Dial)) return;   // the mission broke this console
             if (!final) ReplayDrag(e, true);

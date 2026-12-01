@@ -34,6 +34,7 @@ namespace IronNestCoop.Core
             Coop.Add(new Sync.PrinterAlerts());
             Coop.Add(new Sync.Newspaper());
             Coop.Add(new Sync.MedalValues());
+            Coop.Add(new Sync.SplitFlapCatchUp());
         }
     }
 
