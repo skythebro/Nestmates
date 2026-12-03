@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using IronNestCoop.Core;
 using IronNestCoop.Net.Session;
@@ -388,9 +389,10 @@ namespace IronNestCoop.Sync
         [HarmonyPatch(typeof(FireMission), nameof(FireMission.RegisterMapEntity))]
         static class RegisterPatch { static void Postfix(MapEntity entity) { try { if (Coop.HostEmits) Instance?.HostSpawned(entity); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEntities.Postfix line 344", e); } } }
 
-        [HarmonyPatch(typeof(FireMission), nameof(FireMission.MoveMapEntity), typeof(MapEntity), typeof(Vector3), typeof(bool), typeof(float), typeof(double), typeof(double))]
+        [HarmonyPatch]
         static class MovePatch
         {
+            static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(FireMission), nameof(FireMission.MoveMapEntity));
             static void Postfix(MapEntity entity, Vector3 worldPos, bool continousMovement, float timespan, double startedAt, double endsAt)
             { try { if (Coop.HostEmits) Instance?.HostMoved(entity, worldPos, continousMovement, timespan, startedAt, endsAt); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEntities.Postfix line 349", e); } }
         }

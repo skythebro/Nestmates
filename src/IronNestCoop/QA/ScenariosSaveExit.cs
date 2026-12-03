@@ -17,7 +17,7 @@ namespace IronNestCoop.QA
         static IEnumerable<object> SaveExitHost(Bot bot)
         {
             foreach (var x in bot.Until(() => Coop.IsHost && Coop.Session.PlayerCount == 2, 90, "guest joined")) yield return x;
-            foreach (var x in StartMission(bot, "Artillery Introduction")) yield return x;
+            foreach (var x in StartMission(bot, LaunchArgs.Mission ?? "Artillery Introduction")) yield return x;
             foreach (var x in bot.Until(() => WorldReady.Slots.Contains((byte)1), 120, "guest mission loaded")) yield return x;
             foreach (var x in bot.Wait(3)) yield return x;
             bot.Signal("guestsave");

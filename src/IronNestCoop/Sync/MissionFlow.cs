@@ -20,7 +20,7 @@ namespace IronNestCoop.Sync
         public override string Name => "mission";
         public static MissionFlow Instance { get; private set; }
 
-        public enum Transition : byte { ReturnToMap = 1, ReturnToMenu = 2, Restart = 3, Finish = 4 }
+        public enum Transition : byte { ReturnToMap = 1, ReturnToMenu = 2, Restart = 3, Finish = 4, EndMission = 5 }
 
         /// <summary>Incremented by the host for every mission start; guests remember the last applied.</summary>
         public int Epoch { get; private set; }
@@ -188,8 +188,17 @@ namespace IronNestCoop.Sync
                 return;
             }
             CoopLog.Info($"[mission] following host into '{mission}' (epoch {epoch}{(join ? ", joining in progress" : "")})");
+            _approved = opG.OperationID + "/" + mG.MissionID; _approvedUntil = UnityEngine.Time.unscaledTime + 60f;
             Coop.Apply("start mission", () => MissionManager.Instance.StartOperation(opG, mG));
         }
+
+        // The game's 1.1 update starts a mission only once its resources are loaded: StartOperation may wait and call
+        // itself again from a coroutine, outside the host's command. That later call is still the host's mission.
+        static string _approved;
+        static float _approvedUntil;
+        static bool Approved(OperationGraph op, MissionGraph m) =>
+            _approved != null && op != null && m != null && UnityEngine.Time.unscaledTime < _approvedUntil
+            && _approved == op.OperationID + "/" + m.MissionID && !LaunchArgs.Mutant("nodeferredstart");
 
         void OnTransition(in MsgContext c, NetReader r)
         {
@@ -208,6 +217,7 @@ namespace IronNestCoop.Sync
                     case Transition.ReturnToMenu: mm.EndOperationAndReturnToMenu(); break;
                     case Transition.Restart: mm.ReloadCurrentMission(); break;
                     case Transition.Finish: mm.FinishMission(); break;
+                    case Transition.EndMission: mm.CompleteMissionEnding(); break;
                 }
             });
         }
@@ -275,9 +285,19 @@ namespace IronNestCoop.Sync
         [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.StartOperation), typeof(OperationGraph), typeof(MissionGraph), typeof(MissionSaveData))]
         static class StartOperationPatch
         {
-            static bool Prefix()
+            static bool Prefix(OperationGraph operation, MissionGraph mission)
             {
-                try { return !GuestBlocked("start mission"); }
+                try
+                {
+                    _deferred = false; _loaded = false;
+                    if (Coop.IsGuest && !Coop.Applying && Approved(operation, mission))
+                    {
+                        CoopLog.Info($"[mission] the game starts the host's mission '{mission.MissionID}' now that it is loaded");
+                        _approved = null;
+                        return true;
+                    }
+                    return !GuestBlocked("start mission");
+                }
                 catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.Prefix line 257", e); return true; }
             }
 
@@ -285,11 +305,20 @@ namespace IronNestCoop.Sync
             {
                 try
                 {
+                    // 1.1: the game may only queue the start until the mission's resources are loaded; it calls
+                    // StartOperation again then. Tell the guests once, about the start that really happens.
+                    _deferred = !_loaded; _loaded = false;
+                    if (_deferred && !LaunchArgs.Mutant("announcedeferred")) { _deferred = false; CoopLog.Info($"[mission] start of '{mission?.MissionID}' waits for its resources"); return; }
                     if (Coop.IsHost) Instance?.SendStart(operation, mission, joinInProgress: false);
                 }
                 catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.Postfix line 259", e); }
             }
         }
+
+        // A start that really happens loads the mission inside StartOperation; a queued one doesn't.
+        static bool _deferred, _loaded;
+        [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.LoadMission))]
+        static class Loaded { static void Prefix() { _loaded = true; } }
 
         [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.ReturnToMap))]
         static class ReturnToMapPatch
@@ -299,7 +328,7 @@ namespace IronNestCoop.Sync
                 try { return !GuestBlocked("return to map"); }
                 catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.Prefix line 268", e); return true; }
             }
-            static void Postfix() { try { if (Coop.IsHost && !_finishing) Instance?.SendTransition(Transition.ReturnToMap); } catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.Postfix line 281", e); } }
+            static void Postfix() { try { if (Coop.IsHost && !_finishing && !_ending) Instance?.SendTransition(Transition.ReturnToMap); } catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.Postfix line 281", e); } }
         }
 
         [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.EndOperationAndReturnToMenu))]
@@ -347,6 +376,36 @@ namespace IronNestCoop.Sync
 
             static void Postfix() { try { if (Coop.IsHost) Instance?.SendTransition(Transition.Finish); } catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.Postfix line 327", e); } }
             static void Finalizer() => _finishing = false;
+        }
+
+        /// <summary>
+        /// Game 1.1: a finished mission stops at the results and newspaper screen, and the player's Continue ends it
+        /// (back to the map, or out of a skirmish). Before, FinishMission did all of that, so "Finish" was enough. Now
+        /// the host's Continue is sent as its own step; a guest's Continue waits for the host's.
+        /// </summary>
+        static bool _ending;
+        static readonly bool NoEndSync = LaunchArgs.Mutant("noendsync");
+
+        [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.CompleteMissionEnding))]
+        static class EndingPatch
+        {
+            static bool Prefix()
+            {
+                try
+                {
+                    if (!NoEndSync && Coop.IsGuest && !Coop.Applying)
+                    {
+                        CoopLog.Info("[mission] guest pressed Continue: waiting for the host");
+                        UI.Notify.Show("Waiting for the host to continue.");
+                        return false;
+                    }
+                    _ending = Coop.IsHost;
+                    return true;
+                }
+                catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.EndingPatch.Prefix", e); return true; }
+            }
+            static void Postfix() { try { if (Coop.IsHost && !NoEndSync) Instance?.SendTransition(Transition.EndMission); } catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.EndingPatch.Postfix", e); } }
+            static void Finalizer() => _ending = false;
         }
     }
 }

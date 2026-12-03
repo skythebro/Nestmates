@@ -85,7 +85,7 @@ namespace IronNestCoop.QA
             foreach (var x in bot.Until(() => Punchcards().Any(c => c.gameObject.activeInHierarchy && c.CurrentDefinition != null), 90, null, soft: true)) yield return x;
             foreach (var x in bot.Wait(2)) yield return x;
             var slot = Console?.RequisitionSlot;
-            var card = Punchcards().FirstOrDefault(c => c.gameObject.activeInHierarchy && c.CurrentDefinition != null && c.CurrentDefinition.ID.Contains("Shell"))
+            var card = Punchcards().FirstOrDefault(c => c.gameObject.activeInHierarchy && c.CurrentDefinition != null && c.CurrentDefinition.ID.Contains("Shell") && c.CurrentDefinition.ID != "MSTDShell")   // the slot turns the MSTD card away (seen on two game builds)
                        ?? Punchcards().FirstOrDefault(c => c.gameObject.activeInHierarchy && c.CurrentDefinition != null);
             bot.Check(slot != null && card != null, $"a slot and a shell card ({card?.CurrentDefinition?.ID})");
             if (slot == null || card == null) { bot.Signal("magdone"); yield break; }

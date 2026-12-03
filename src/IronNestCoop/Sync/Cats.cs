@@ -44,7 +44,7 @@ namespace IronNestCoop.Sync
         float _nextSend, _nextInfo;
         int _speedHash;   // The Animator string overloads are broken in this interop layer (ReadOnlySpan), so use hashes instead
 
-        int SpeedHash(CatController c)
+        int SpeedHash(PetController c)
         {
             if (_speedHash == 0 && c?._agentAnimation != null && !string.IsNullOrEmpty(c._agentAnimation._movementSpeed))
                 _speedHash = Animator.StringToHash(c._agentAnimation._movementSpeed);
@@ -102,7 +102,7 @@ namespace IronNestCoop.Sync
         }
 
         /// <summary>Hooks used by the tests.</summary>
-        public CatController LocalCat => Ctl()?.currentCatController;
+        public PetController LocalCat => Ctl()?.currentCatController;
         public bool TryGetPuppet(byte slot, out Vector3 pos, out string look, out bool visible)
         {
             pos = default; look = null; visible = false;
@@ -223,7 +223,7 @@ namespace IronNestCoop.Sync
         public static bool TestCarried;   // for the tests: acts as if the player carried their cat
 
         /// <summary>True when this player is carrying their cat (the game's pick-up handler holds it).</summary>
-        bool IsCarried(CatController cat)
+        bool IsCarried(PetController cat)
         {
             if (TestCarried) return true;
             if (_pickup == null && Time.unscaledTime >= _retryPickup) { _pickup = Object.FindObjectOfType<CatPickUpHandler>(); _retryPickup = Time.unscaledTime + 2f; }

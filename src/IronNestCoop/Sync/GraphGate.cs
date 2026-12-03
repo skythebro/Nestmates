@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using IronNestCoop.Core;
 using SleepyNodes;
@@ -27,16 +29,16 @@ namespace IronNestCoop.Sync
             return false;
         }
 
-        [HarmonyPatch(typeof(StateGraph), nameof(StateGraph.Run))] static class P1 { static bool Prefix() => Gate(); }
+        [HarmonyPatch] static class P1 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(StateGraph), nameof(StateGraph.Run)); static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(StateGraph), nameof(StateGraph.Update))] static class P2 { static bool Prefix() => Gate(); }
-        [HarmonyPatch(typeof(MissionGraph), nameof(MissionGraph.Run))] static class P3 { static bool Prefix() => Gate(); }
+        [HarmonyPatch] static class P3 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(MissionGraph), nameof(MissionGraph.Run)); static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(MissionGraph), nameof(MissionGraph.Update))] static class P4 { static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(MissionGraph), nameof(MissionGraph.CheckEvents))] static class P5 { static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(MissionGraph), nameof(MissionGraph.OnNotification))] static class P6 { static bool Prefix() => Gate(); }
-        [HarmonyPatch(typeof(MissionPassiveGraph), nameof(MissionPassiveGraph.Run))] static class P7 { static bool Prefix() => Gate(); }
+        [HarmonyPatch] static class P7 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(MissionPassiveGraph), nameof(MissionPassiveGraph.Run)); static bool Prefix() => Gate(); }
         // MissionPassiveGraph.Update is a 7-byte forwarder to StateGraph.Update (gated above), which is too short to patch.
         [HarmonyPatch(typeof(MissionPassiveGraph), nameof(MissionPassiveGraph.CheckEvents))] static class P9 { static bool Prefix() => Gate(); }
-        [HarmonyPatch(typeof(MissionPassiveGraph), nameof(MissionPassiveGraph.SendNotification))] static class P10 { static bool Prefix() => Gate(); }
+        [HarmonyPatch] static class P10 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(MissionPassiveGraph), nameof(MissionPassiveGraph.SendNotification)); static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(MissionPassiveGraph), nameof(MissionPassiveGraph.OnMissionStart))] static class P11 { static bool Prefix() => Gate(); }
         // ImpactGraph.Run is a 3-byte empty method that the compiler folded together with 37 others, so never patch it
         // (see tools/foldcheck.py).
@@ -45,7 +47,7 @@ namespace IronNestCoop.Sync
         [HarmonyPatch(typeof(EntityBehaviourGraph), nameof(EntityBehaviourGraph.Run))] static class P15 { static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(EntityBehaviourGraph), nameof(EntityBehaviourGraph.RunLifecycle))] static class P16 { static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(FireMission), nameof(FireMission.ProcessEvent))] static class P17 { static bool Prefix() => Gate(); }
-        [HarmonyPatch(typeof(FireMission), nameof(FireMission.ProcessNotification))] static class P18 { static bool Prefix() => Gate(); }
+        [HarmonyPatch] static class P18 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(FireMission), nameof(FireMission.ProcessNotification)); static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(EntityLocation), nameof(EntityLocation.EvaluateBehaviourTriggers))] static class P19 { static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(EntityLocation), nameof(EntityLocation.UpdateActiveBehaviour))] static class P20 { static bool Prefix() => Gate(); }
         [HarmonyPatch(typeof(EntityLocation), nameof(EntityLocation.TryActivateBehaviour))] static class P21 { static bool Prefix() => Gate(); }

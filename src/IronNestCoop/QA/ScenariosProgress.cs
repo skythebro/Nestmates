@@ -93,6 +93,7 @@ namespace IronNestCoop.QA
             MissionManager.Instance.MarkMissionComplete(true);
             foreach (var x in bot.Wait(1)) yield return x;
             MissionManager.Instance.FinishMission();
+            foreach (var x in ContinueResults(bot)) yield return x;
             foreach (var x in bot.Until(() => MissionFlow.Phase == MissionManager.GamePhase.BrowsingMap, 60, "host back on the map")) yield return x;
             bot.Check(MissionCompleted(missionId), $"host saved {missionId} as completed");
             bot.Note($"host's own uses of {def.ID} now {CardState(def.ID)?.RemainingUses}");
@@ -100,6 +101,32 @@ namespace IronNestCoop.QA
             MissionManager.Instance.EndOperationAndReturnToMenu();
             bot.Signal("done");
             foreach (var x in bot.Wait(1)) yield return x;
+        }
+
+        /// <summary>
+        /// Game 1.1: a finished mission shows a results screen and waits for the player's Continue (before, it went
+        /// straight back to the map). Press Continue like a player until the map is back.
+        /// </summary>
+        internal static IEnumerable<object> ContinueResults(Bot bot)
+        {
+            for (int i = 0; i < 6 && MissionFlow.Phase != MissionManager.GamePhase.BrowsingMap; i++)
+            {
+                foreach (var x in bot.Wait(3)) yield return x;
+                if (MissionFlow.Phase == MissionManager.GamePhase.BrowsingMap) break;
+                foreach (var x in PressContinue(bot, "host")) yield return x;
+            }
+        }
+
+        /// <summary>The newspaper's Continue button (MissionAdvanceRelay.ContinueNewspaper on the shown newspaper).</summary>
+        internal static IEnumerable<object> PressContinue(Bot bot, string who)
+        {
+            var relays = Resources.FindObjectsOfTypeAll<MissionAdvanceRelay>().Where(r => r != null && !string.IsNullOrEmpty(r.gameObject.scene.name)).ToList();
+            var shown = relays.Where(r => r.ResultsNewspaperRoot != null && r.ResultsNewspaperRoot.activeInHierarchy).ToList();
+            bot.Note($"{who}: {relays.Count} advance relays, {shown.Count} with the newspaper shown ({string.Join(", ", relays.Select(r => r.name))})");
+            try { if (shown.Count > 0) shown[0].ContinueNewspaper(); else MissionManager.Instance.ContinueMissionResults(); }
+            catch (System.Exception e) { bot.Note($"{who} continue failed: " + e.Message); }
+            yield return null;
+            bot.Note($"{who} pressed Continue: phase {MissionFlow.Phase}");
         }
 
         static IEnumerable<object> ProgressGuest(Bot bot)
@@ -119,6 +146,13 @@ namespace IronNestCoop.QA
             string missionId = f[0];
             int spent = int.Parse(f[1]);
             bot.Check(!MissionCompleted(missionId), $"{missionId} not yet completed in the guest's profile");
+            // the guest presses Continue on its own results screen before the host does: it must still follow the host
+            foreach (var x in bot.Wait(1.5)) yield return x;
+            foreach (var x in PressContinue(bot, "guest (first)")) yield return x;
+            foreach (var x in bot.Wait(0.5)) yield return x;
+            foreach (var x in PressContinue(bot, "guest (second)")) yield return x;   // the press that would end the mission
+            foreach (var x in bot.Wait(1)) yield return x;
+            bot.Check(MissionFlow.Phase == MissionManager.GamePhase.MissionActive, $"the guest's Continue waits for the host (phase {MissionFlow.Phase})");
             foreach (var x in bot.Until(() => MissionFlow.Phase == MissionManager.GamePhase.BrowsingMap, 60, "guest followed the host to the map")) yield return x;
             foreach (var x in bot.Wait(1)) yield return x;
             bot.Check(MissionCompleted(missionId), $"the guest's own profile saved {missionId} as completed");

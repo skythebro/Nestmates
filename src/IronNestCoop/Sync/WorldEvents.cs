@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using IronNestCoop.Core;
 using IronNestCoop.Net.Session;
@@ -486,7 +487,7 @@ namespace IronNestCoop.Sync
                     string shellInstance = r.Str(128);
                     var node = Nodes.Find(nodeId)?.TryCast<State_TriggerImpact>();
                     if (node == null) { CoopLog.Warn($"[world] impact node {nodeId} not found"); break; }
-                    Coop.Apply("scripted impact", () => node.SpawnImpactPrefab(loc, tracking, shellInstance));
+                    Coop.Apply("scripted impact", () => node.SpawnImpactPrefab(loc, tracking, shellInstance, null));   // 1.1 added the firing turret (null: not a turret shot)
                     break;
                 }
             }
@@ -709,9 +710,10 @@ namespace IronNestCoop.Sync
             }
         }
 
-        [HarmonyPatch(typeof(MissionGraphNotificationListener), nameof(MissionGraphNotificationListener.Trigger))]
+        [HarmonyPatch]
         static class SceneNotePatch
         {
+            static IEnumerable<MethodBase> TargetMethods() => Overloads.All(typeof(MissionGraphNotificationListener), nameof(MissionGraphNotificationListener.Trigger));
             static void Postfix(MissionGraphNotificationListener __instance, string messageID)
             {
                 try
@@ -724,11 +726,11 @@ namespace IronNestCoop.Sync
             }
         }
 
-        [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.MarkMissionComplete))]
-        static class CompletePatch { static void Postfix() { try { if (HostCapture) Send(Begin(Ev.MissionComplete)); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 690", e); } } }
+        [HarmonyPatch]
+        static class CompletePatch { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(MissionManager), nameof(MissionManager.MarkMissionComplete)); static void Postfix() { try { if (HostCapture) Send(Begin(Ev.MissionComplete)); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 690", e); } } }
 
-        [HarmonyPatch(typeof(MissionManager), nameof(MissionManager.MarkMissionFailed))]
-        static class FailedPatch { static void Postfix() { try { if (HostCapture) Send(Begin(Ev.MissionFailed)); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 693", e); } } }
+        [HarmonyPatch]
+        static class FailedPatch { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(MissionManager), nameof(MissionManager.MarkMissionFailed)); static void Postfix() { try { if (HostCapture) Send(Begin(Ev.MissionFailed)); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 693", e); } } }
 
         static void TimerChanged() { if (HostCapture) Instance?.SendTimer(); }
 
@@ -746,9 +748,10 @@ namespace IronNestCoop.Sync
 
         static void Unscaled(Action a) { TimerUnscaled = true; try { a(); } finally { TimerUnscaled = false; } }
 
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.Init))]
+        [HarmonyPatch]
         static class TimerLength
         {
+            static IEnumerable<MethodBase> TargetMethods() => Overloads.All(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.Init));
             static void Prefix(ref float InitalTime)
             {
                 try
@@ -760,9 +763,10 @@ namespace IronNestCoop.Sync
             }
         }
 
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.StartTimer))]
+        [HarmonyPatch]
         static class TimerStartOff
         {
+            static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.StartTimer));
             static void Postfix(CounterBatteryTimer __instance)
             {
                 try
@@ -776,11 +780,11 @@ namespace IronNestCoop.Sync
             }
         }
 
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.UnpauseTimer))]
-        static class TimerStayOff { static bool Prefix() { try { return !(ScaleTimer && HostRules.TimerPercent == 0); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Prefix line 742", e); return true; } } }
+        [HarmonyPatch]
+        static class TimerStayOff { static IEnumerable<MethodBase> TargetMethods() => Overloads.All(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.UnpauseTimer)); static bool Prefix() { try { return !(ScaleTimer && HostRules.TimerPercent == 0); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Prefix line 742", e); return true; } } }
 
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.AddTime))]
-        static class TimerAdd { static void Prefix(ref float seconds) { try { if (ScaleTimer) seconds *= _baked; } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Prefix line 745", e); } } }
+        [HarmonyPatch]
+        static class TimerAdd { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.AddTime)); static void Prefix(ref float seconds) { try { if (ScaleTimer) seconds *= _baked; } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Prefix line 745", e); } } }
 
         [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.SetTime))]
         static class TimerSet { static void Prefix(ref float seconds) { try { if (ScaleTimer) seconds *= _baked; } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Prefix line 748", e); } } }
@@ -807,13 +811,13 @@ namespace IronNestCoop.Sync
             CoopLog.Info($"[world] counter-battery timer rescaled for {pct}%: {left:F0} s -> {t.TimeRemaining:F0} s");
         }
 
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.Init))] static class T1 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 772", e); } } }
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.StartTimer))] static class T2 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 773", e); } } }
+        [HarmonyPatch] static class T1 { static IEnumerable<MethodBase> TargetMethods() => Overloads.All(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.Init)); static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 772", e); } } }
+        [HarmonyPatch] static class T2 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.StartTimer)); static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 773", e); } } }
         [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.PermanentlyStop))] static class T3 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 774", e); } } }
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.AddTime))] static class T4 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 775", e); } } }
+        [HarmonyPatch] static class T4 { static IEnumerable<MethodBase> TargetMethods() => Overloads.Longest(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.AddTime)); static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 775", e); } } }
         [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.SetTime))] static class T5 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 776", e); } } }
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.PauseTimer))] static class T6 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 777", e); } } }
-        [HarmonyPatch(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.UnpauseTimer))] static class T7 { static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 778", e); } } }
+        [HarmonyPatch] static class T6 { static IEnumerable<MethodBase> TargetMethods() => Overloads.All(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.PauseTimer)); static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 777", e); } } }
+        [HarmonyPatch] static class T7 { static IEnumerable<MethodBase> TargetMethods() => Overloads.All(typeof(CounterBatteryTimer), nameof(CounterBatteryTimer.UnpauseTimer)); static void Postfix() { try { TimerChanged(); } catch (System.Exception e) { CoopLog.PatchFailed("WorldEvents.Postfix line 778", e); } } }
 
         [HarmonyPatch(typeof(TurretController), nameof(TurretController.MoveTurret))]
         static class TurretMovePatch

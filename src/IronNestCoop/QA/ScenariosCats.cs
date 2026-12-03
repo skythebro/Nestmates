@@ -42,7 +42,7 @@ namespace IronNestCoop.QA
             bot.Signal("hostcat", MyCatLine());
             foreach (var x in CheckPuppet(bot, 1, "guestcat", "guest's")) yield return x;
             bot.Check(Cats.Instance.LocalCat != null && Cats.Instance.LocalCat.Pointer == mine, "my own cat is untouched by the puppet");
-            bot.Check(Object.FindObjectsOfType<CatController>().Length == 1, $"exactly one live cat AI here, mine ({Object.FindObjectsOfType<CatController>().Length})");
+            bot.Check(Object.FindObjectsOfType<PetController>().Length == 1, $"exactly one live cat AI here, mine ({Object.FindObjectsOfType<PetController>().Length})");
 
             // the guest re-styles its cat: the puppet here must follow
             bot.Signal("restyle");
@@ -79,7 +79,7 @@ namespace IronNestCoop.QA
             foreach (var x in bot.Wait(2)) yield return x;
             bot.Signal("guestcat", MyCatLine());
             foreach (var x in CheckPuppet(bot, 0, "hostcat", "host's")) yield return x;
-            bot.Check(Object.FindObjectsOfType<CatController>().Length == 1, $"exactly one live cat AI here, mine ({Object.FindObjectsOfType<CatController>().Length})");
+            bot.Check(Object.FindObjectsOfType<PetController>().Length == 1, $"exactly one live cat AI here, mine ({Object.FindObjectsOfType<PetController>().Length})");
 
             foreach (var x in bot.Until(() => bot.HasSignal("restyle"), 60, "host asks for a restyle")) yield return x;
             var ctl = Object.FindObjectOfType<CatCustomizationController>();
