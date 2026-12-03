@@ -147,14 +147,20 @@ namespace IronNestCoop.QA
             int spent = int.Parse(f[1]);
             bot.Check(!MissionCompleted(missionId), $"{missionId} not yet completed in the guest's profile");
             // the guest presses Continue on its own results screen before the host does: it must still follow the host
+            // (-coop-filter=passive: the guest presses nothing and the host's Continue alone must bring it along)
+            bool passive = LaunchArgs.Filter == "passive";
             foreach (var x in bot.Wait(1.5)) yield return x;
+            if (!passive) {
             foreach (var x in PressContinue(bot, "guest (first)")) yield return x;
             foreach (var x in bot.Wait(0.5)) yield return x;
             foreach (var x in PressContinue(bot, "guest (second)")) yield return x;   // the press that would end the mission
             foreach (var x in bot.Wait(1)) yield return x;
             bot.Check(MissionFlow.Phase == MissionManager.GamePhase.MissionActive, $"the guest's Continue waits for the host (phase {MissionFlow.Phase})");
+            }
             foreach (var x in bot.Until(() => MissionFlow.Phase == MissionManager.GamePhase.BrowsingMap, 60, "guest followed the host to the map")) yield return x;
             foreach (var x in bot.Wait(1)) yield return x;
+            int papers = Resources.FindObjectsOfTypeAll<MissionAdvanceRelay>().Count(r => r != null && r.ResultsNewspaperRoot != null && r.ResultsNewspaperRoot.activeInHierarchy);
+            bot.Check(papers == 0, $"no results newspaper left open on the guest ({papers})");
             bot.Check(MissionCompleted(missionId), $"the guest's own profile saved {missionId} as completed");
             int now = CardState(def.ID)?.RemainingUses ?? -99;
             bot.Note($"guest uses of {def.ID}: {mine} -> {now} (spent in the mission {spent}; tracked {(Requisition.Spent.TryGetValue(def.ID, out var t) ? t : -1)})");

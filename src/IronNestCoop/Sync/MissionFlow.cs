@@ -404,7 +404,8 @@ namespace IronNestCoop.Sync
                 }
                 catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.EndingPatch.Prefix", e); return true; }
             }
-            static void Postfix() { try { if (Coop.IsHost && !NoEndSync) Instance?.SendTransition(Transition.EndMission); } catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.EndingPatch.Postfix", e); } }
+            // inside FinishMission (no results screen) nothing is sent: the guests' own FinishMission ends it
+            static void Postfix() { try { if (Coop.IsHost && !NoEndSync && !_finishing) Instance?.SendTransition(Transition.EndMission); } catch (System.Exception e) { CoopLog.PatchFailed("MissionFlow.EndingPatch.Postfix", e); } }
             static void Finalizer() => _ending = false;
         }
     }
