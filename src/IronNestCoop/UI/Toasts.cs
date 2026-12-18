@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using IronNestCoop.Core;
+using IronNestCoop.Sync;
 using UnityEngine;
 
 namespace IronNestCoop.UI
@@ -17,6 +18,10 @@ namespace IronNestCoop.UI
 
         /// <summary>For tests: the messages shown lately (newest last).</summary>
         public static readonly List<string> Recent = new();
+
+        private static string _inProgressChatMessage = "";
+        private static bool _messageJustSent = false;
+        public static bool ChatOpen { get; private set; }
 
         public static void Add(string text, Color color)
         {
@@ -46,6 +51,50 @@ namespace IronNestCoop.UI
                 y += 26;
             }
             GUI.color = keep;
+            
+            L.Begin(x, y, 250);
+            string placeholder = "Enter Chat Message...";
+
+            Rect chatRect;
+            if (placeholder.Length > _inProgressChatMessage.Length)
+                chatRect = new Rect(new Vector2(x, y), Theme.Field.CalcSize(new GUIContent(placeholder)));
+            else
+                chatRect= new Rect(new Vector2(x, y), Theme.Field.CalcSize(new GUIContent(_inProgressChatMessage)));
+            
+            _inProgressChatMessage = L.TextField(chatRect, "NestmatesChatBox", _inProgressChatMessage, 50, Theme.Field, "Enter Chat message...");
+            ChatOpen = L.HasFocus("NestmatesChatBox");
+            
+            if (ChatOpen && (Event.current.type == EventType.KeyDown || Event.current.type == EventType.KeyUp))
+            {
+                Event.current.Use();
+            }
+            
+            if (L.TakeSubmit("NestmatesChatBox"))
+            {
+                string msg = _inProgressChatMessage;
+                _inProgressChatMessage = "";
+                L.ClearFocus();
+                if (Coop.InSession && !string.IsNullOrEmpty(msg))
+                {
+                    GameChat.Instance.SendMessage(msg);
+                    Add($"You: {msg}", Theme.PlayerColor(PlayerInfo.Decode(Coop.Session.LocalPlayer.Info).Color));
+                }
+
+                _messageJustSent = true;
+            }
+            else if (!_messageJustSent)
+            {
+                if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Return)
+                {
+                    L.SetFocus("NestmatesChatBox");
+                    Event.current.Use();
+                }
+            }
+            else if (Event.current.type == EventType.KeyUp)
+            {
+                _messageJustSent = false;
+            }
+            
             return y;
         }
 

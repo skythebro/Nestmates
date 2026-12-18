@@ -57,6 +57,7 @@ namespace IronNestCoop.Core
         MissionStats = 143,   // added in 1.0.2: the host's mission statistics (end-of-mission screen)
         Newspaper = 144,   // added in 1.0.2: the articles the host queues for the newspaper
         MedalValues = 145,   // added in 1.0.2: kills, shells and punchcards behind the end-screen medals
+        Chat = 146
     }
 
     /// <summary>One feature's sync logic. Modules are created once and live for the whole game.</summary>

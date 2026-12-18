@@ -180,6 +180,19 @@ namespace IronNestCoop.UI
 
         public static void ClearFocus() { _focus = null; _drawnFields.Clear(); }
 
+        public static void SetFocus(string name)
+        {
+            if (name == null || !_drawnFields.Contains(name))
+            {
+                _focus = null;
+                return;
+            }
+            
+            _focus = name;
+        }
+
+        public static bool HasFocus(string name) => _focus == name;
+
         // -------------------------------------------------------------- scrolling (wheel only)
 
         /// <summary>Start a clipped, wheel-scrollable region of the given screen height.</summary>

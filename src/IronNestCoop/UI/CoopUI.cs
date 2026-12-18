@@ -50,7 +50,7 @@ namespace IronNestCoop.UI
             if (e != null && e.type == EventType.KeyDown && e.keyCode == KeyCode.F7 && !L.AnyFieldFocused) { _open = !_open; e.Use(); }
             Theme.Ensure();
             Pointer.Update();
-            CursorRelease.Update(_open);
+            CursorRelease.Update(_open || Toasts.ChatOpen);
             CursorRelease.Keep();
             // Scale the whole UI with the screen height (designed for 1080p).
             float scale = Mathf.Clamp(Screen.height / 1080f, 0.75f, 2.5f);
@@ -90,7 +90,6 @@ namespace IronNestCoop.UI
 
             if (!_open)
             {
-                L.ClearFocus();
                 GUI.Label(new Rect(12, 6, 400, 22), Coop.InSession ? $"Nestmates: {Coop.Session.PlayerCount} players  ·  F7" : "Nestmates  ·  F7", Theme.Small);
                 float y = PlayerHud.Draw() + 4;
                 if (Sync.NoPause.AllPaused) { GUI.Label(new Rect(12, y, 420, 22), "Paused: every player has the menu open.", Theme.Small); y += 24; }
